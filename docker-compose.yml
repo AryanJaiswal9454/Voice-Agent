@@ -1,0 +1,16 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}
+      - GEMINI_LIVE_MODEL=${GEMINI_LIVE_MODEL:-gemini-3.8-live}
+      - GEMINI_VOICE=${GEMINI_VOICE:-Aoede}
+      - GEMINI_RESUME=${GEMINI_RESUME:-1}
+      - GEMINI_CAPTION_MODEL=${GEMINI_CAPTION_MODEL:-gemini-3.5-transcribe-live}
+      - GEMINI_SEARCH_MODEL=${GEMINI_SEARCH_MODEL:-gemini-flash-lite-latest}
+    expose: ["8000"]
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [backend]
