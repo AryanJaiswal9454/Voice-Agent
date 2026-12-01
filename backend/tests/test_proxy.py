@@ -275,5 +275,34 @@ class Benchmark(unittest.TestCase):
         self.assertIn("GEMINI_LIVE_MODEL=fast-live", out["hint"])
 
 
+class Frontend(unittest.TestCase):
+    def test_web_app_is_served_only_when_it_was_built(self):
+        import tempfile
+        saved = sys.modules.get("fastapi.staticfiles")
+        mod = types.ModuleType("fastapi.staticfiles")
+        class StaticFiles:
+            def __init__(self, directory, html=False): self.directory, self.html = directory, html
+        mod.StaticFiles = StaticFiles
+        sys.modules["fastapi.staticfiles"] = mod
+        class App:
+            def __init__(self): self.mounts = []
+            def mount(self, path, app, name=None): self.mounts.append((path, app, name))
+        try:
+            a = App()
+            self.assertFalse(main.mount_frontend(a, "/no/such/folder"))
+            self.assertEqual(a.mounts, [])
+            with tempfile.TemporaryDirectory() as d:
+                self.assertTrue(main.mount_frontend(a, d))
+            path, files, name = a.mounts[0]
+            self.assertEqual((path, files.html, name), ("/", True, "web"))
+        finally:
+            if saved is None: sys.modules.pop("fastapi.staticfiles", None)
+            else: sys.modules["fastapi.staticfiles"] = saved
+
+    def test_it_is_mounted_after_all_routes(self):
+        src = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "main.py"), encoding="utf-8").read()
+        self.assertGreater(src.rindex("mount_frontend(app"), src.rindex("@app."))
+
+
 if __name__ == "__main__":
     unittest.main()

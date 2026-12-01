@@ -384,3 +384,16 @@ async def captions_selftest():
     if ws:
         await ws.close()
     return {"ok": bool(ws), "model": CAPTION_MODEL, "note": "ready: your words appear as you speak" if ws else "could not start; see the backend log line 'live captions'"}
+
+
+def mount_frontend(application, directory):
+    """Single-service deployment: serve the built web app from this same server, so the page, the API and the
+    voice WebSocket share one address (no second service to reach, no CORS). Does nothing when there is no build."""
+    if not Path(directory).is_dir():
+        return False
+    from fastapi.staticfiles import StaticFiles
+    application.mount("/", StaticFiles(directory=str(directory), html=True), name="web")
+    return True
+
+
+mount_frontend(app, Path(__file__).parent / "static")   # last, so every API and WebSocket route above is matched first
