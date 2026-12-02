@@ -21,7 +21,7 @@ for p in (Path(__file__).parent / ".env", Path(__file__).parent.parent / ".env")
                 os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
 
 KEY = os.getenv("GEMINI_API_KEY", "")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 SEARCH_MODEL = os.getenv("GEMINI_SEARCH_MODEL", "gemini-flash-lite-latest")   # a fast model for web search; falls back to GEMINI_MODEL
 CAPTION_MODEL = os.getenv("GEMINI_CAPTION_MODEL", "gemini-3.5-transcribe-live")   # streams your words as you speak; empty = off
