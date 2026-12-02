@@ -10,7 +10,7 @@ import websockets
 from fastapi import FastAPI, WebSocket
 from pydantic import BaseModel
 
-from livecore import VARIANTS as BASE_VARIANTS, AudioBatcher, audio_of, build_caption_setup, build_setup, caption_event, describe_close, extract_search, new_probe, process_upstream, sanitize_prefs, short_kind, summarize_server_message
+from livecore import VARIANTS as BASE_VARIANTS, AudioBatcher, TurnTimer, audio_fast, audio_of, build_caption_setup, build_setup, caption_event, describe_close, extract_search, new_probe, process_upstream, sanitize_prefs, short_kind, summarize_server_message
 
 for p in (Path(__file__).parent / ".env", Path(__file__).parent.parent / ".env"):
     if p.exists():
@@ -21,7 +21,7 @@ for p in (Path(__file__).parent / ".env", Path(__file__).parent.parent / ".env")
                 os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
 
 KEY = os.getenv("GEMINI_API_KEY", "")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 SEARCH_MODEL = os.getenv("GEMINI_SEARCH_MODEL", "gemini-flash-lite-latest")   # a fast model for web search; falls back to GEMINI_MODEL
 CAPTION_MODEL = os.getenv("GEMINI_CAPTION_MODEL", "gemini-3.5-transcribe-live")   # streams your words as you speak; empty = off
@@ -192,6 +192,7 @@ async def live(client: WebSocket):
     info = dict(info, captions=bool(cap))
     await client.send_json({"setupComplete": {}, "info": info})
     batcher = AudioBatcher()
+    cap_q = asyncio.Queue(maxsize=30) if cap else None
 
     async def to_gemini():
         try:
@@ -200,22 +201,25 @@ async def live(client: WebSocket):
                 if msg.lstrip().startswith('{"setup"'):   # the browser may not change the setup
                     continue
                 await up.send(msg)
-                if cap is not None:
-                    data = audio_of(msg)
+                if cap_q is not None:   # captions get their own queue: they can never hold up the main voice
+                    data = audio_fast(msg)
                     piece = batcher.push(data) if data else None
                     if piece:
                         try:
-                            await cap.send(json.dumps({"realtimeInput": {"audio": {"data": piece, "mimeType": "audio/pcm;rate=16000"}}}))
-                        except Exception:
-                            pass
+                            cap_q.put_nowait(piece)
+                        except asyncio.QueueFull:
+                            pass   # captions fall behind: skip a little rather than delay the conversation
         except Exception:
             pass
 
     async def to_browser():
-        why, n = "", 0
+        why, n, timer = "", 0, TurnTimer()
         try:
             async for raw in up:
                 n += 1
+                ms = timer.on_message(raw)
+                if ms is not None:
+                    log.info("turn: first sound %d ms after Gemini decided the person had finished", ms)
                 if len(raw) < 4000:   # big messages are audio; they are not logged
                     kind = short_kind(raw)
                     if kind:
@@ -235,6 +239,14 @@ async def live(client: WebSocket):
             except Exception:
                 pass
 
+    async def to_captions():
+        try:
+            while True:
+                piece = await cap_q.get()
+                await cap.send(json.dumps({"realtimeInput": {"audio": {"data": piece, "mimeType": "audio/pcm;rate=16000"}}}))
+        except Exception:
+            pass
+
     async def from_captions():
         try:
             async for raw in cap:
@@ -248,12 +260,12 @@ async def live(client: WebSocket):
         except Exception:
             pass
 
-    cap_task = asyncio.create_task(from_captions()) if cap else None
+    cap_tasks = [asyncio.create_task(from_captions()), asyncio.create_task(to_captions())] if cap else []
     tasks = [asyncio.create_task(to_gemini()), asyncio.create_task(to_browser())]
     await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-    for t in tasks + ([cap_task] if cap_task else []):
+    for t in tasks + cap_tasks:
         t.cancel()
-    await asyncio.gather(*tasks, *([cap_task] if cap_task else []), return_exceptions=True)
+    await asyncio.gather(*tasks, *cap_tasks, return_exceptions=True)
     try:
         if cap:
             await cap.close()

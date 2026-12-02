@@ -1,0 +1,15 @@
+# Render Blueprint: one web service that serves the app, the API and the voice WebSocket.
+services:
+  - type: web
+    name: sahayak
+    runtime: docker
+    plan: free              # use "starter" so it never sleeps while judges are testing
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false         # Render asks you for it; it is never stored in the repo
+      - key: GEMINI_LIVE_MODEL
+        value: gemini-3.8-live

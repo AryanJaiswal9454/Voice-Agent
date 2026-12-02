@@ -1,10 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { runSpeedTest } from "../lib/speed.js";
 import { ACCENTS, LANGS, THEMES, VOICES } from "../lib/prefs.js";
 
 const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 
 export default function Settings({ U, lang, prefs, update, onClose, onReset, memCount, onClearMemory, diag }) {
   const ref = useRef(null);
+  const [test, setTest] = useState(null), [testing, setTesting] = useState(false);
+  const runTest = async () => { setTesting(true); setTest(null); setTest(await runSpeedTest()); setTesting(false); };
   useEffect(() => {
     ref.current?.focus();
     const h = (e) => e.key === "Escape" && onClose();
@@ -69,6 +72,13 @@ export default function Settings({ U, lang, prefs, update, onClose, onReset, mem
             <dt>{U.d_events}</dt><dd>{diag.events}</dd>
             <dt>{U.d_notice}</dt><dd>{diag.notice || U.d_none}</dd>
           </dl>
+          <button type="button" className="opt" onClick={runTest} disabled={testing}>{testing ? U.testing : U.speed_test}</button>
+          {test && (
+            <div className="test">
+              <p>{U.t_net}: <b>{test.rttMs == null ? "-" : `${test.rttMs} ms`}</b> · {U.t_gemini}: <b>{test.firstAudioMs == null ? "-" : `${(test.firstAudioMs / 1000).toFixed(1)} s`}</b></p>
+              <p className="hint">{U["v_" + test.verdict]}</p>
+            </div>
+          )}
         </details>
 
         <div className="modal-foot"><button type="button" className="opt" onClick={onReset}>{U.reset}</button><button className="done" onClick={onClose}>{U.close}</button></div>

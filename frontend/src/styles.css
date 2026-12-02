@@ -82,3 +82,4 @@ select{font:inherit;font-size:.95rem;padding:10px 12px;min-height:44px;border-ra
 .msg.ghost{opacity:.65}
 .chip{font-size:.8rem;font-weight:700;color:var(--soft);padding:4px 10px;border:2px solid var(--line);border-radius:99px;background:var(--card)}
 .pill.thinking{border-color:var(--glow);background:var(--amber)}
+.test{margin-top:10px}.test p{margin:4px 0}

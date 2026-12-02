@@ -228,3 +228,26 @@ class Captions(unittest.TestCase):
         self.assertEqual(caption_event(b'{"serverContent":{"inputTranscription":{"text":"my name"}}}'), {"text": "my name", "final": True})
         self.assertIsNone(caption_event('{"serverContent":{"turnComplete":true}}'))
         self.assertIsNone(caption_event('{"usageMetadata":{}}'))
+
+
+class Timing(unittest.TestCase):
+    def test_fast_audio_matches_full_parse(self):
+        from livecore import audio_fast, audio_of
+        good = '{"realtimeInput":{"audio":{"data":"QUJD","mimeType":"audio/pcm;rate=16000"}}}'
+        self.assertEqual(audio_fast(good), "QUJD")
+        for other in ('{"realtimeInput":{"text":"hi audio"}}', '{"realtimeInput":{"video":{"data":"x"}}}', "{bad", '{"realtimeInput":{"audio":{"mimeType":"m","data":"ZZ"}}}'):
+            self.assertEqual(audio_fast(other), audio_of(other))
+
+    def test_turn_timer_measures_end_of_speech_to_first_sound(self):
+        from livecore import TurnTimer
+        t = [100.0]
+        tm = TurnTimer(clock=lambda: t[0])
+        self.assertIsNone(tm.on_message('{"voiceActivity":{"type":"ACTIVITY_START","audioOffset":"1s"}}'))
+        t[0] = 103.0
+        self.assertIsNone(tm.on_message('{"voiceActivity":{"type":"ACTIVITY_END","audioOffset":"3s"}}'))
+        t[0] = 103.0
+        self.assertIsNone(tm.on_message('{"serverContent":{"inputTranscription":{"text":"hi"}}}'))
+        t[0] = 104.2
+        audio = '{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"' + "A" * 30000 + '"}}]}}}'
+        self.assertEqual(tm.on_message(audio.encode()), 1200)
+        self.assertIsNone(tm.on_message(audio))                      # only the first sound of each turn counts

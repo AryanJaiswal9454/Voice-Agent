@@ -155,3 +155,13 @@ test("gate: the end of a real sentence is reported once, a click is not", () => 
   const g2 = new VoiceGate(); run(g2, Array(50).fill(0.003));
   assert.equal(run(g2, [0.2, 0.2, 0.2, 0.2, ...Array(30).fill(0.003)]).filter((x) => x.speechEnd).length, 0);   // 0.16 s click
 });
+
+const { speedVerdict } = await import("../src/lib/speed.js");
+test("speed test: tells the person where the delay is", () => {
+  assert.equal(speedVerdict({ rttMs: 40, firstAudioMs: 1400 }), "ok");
+  assert.equal(speedVerdict({ rttMs: 320, firstAudioMs: 1400 }), "net");          // far server: network first
+  assert.equal(speedVerdict({ rttMs: 320, firstAudioMs: 5000 }), "net");
+  assert.equal(speedVerdict({ rttMs: 60, firstAudioMs: 4200 }), "gemini");
+  assert.equal(speedVerdict({ rttMs: null, firstAudioMs: 1000 }), "fail");
+  assert.equal(speedVerdict({ rttMs: 50, firstAudioMs: null }), "fail");
+});

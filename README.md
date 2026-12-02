@@ -38,7 +38,7 @@ cp .env.example .env        # add GEMINI_API_KEY
 cd backend  && pip install -r requirements.txt && python -m uvicorn main:app --reload --port 8000
 cd frontend && npm install && npm run dev          # http://localhost:5173 (Chrome or Edge)
 ```
-Docker: `docker compose up --build`, open http://localhost:8080.
+Docker (one container, the same image Render builds): `docker compose up --build`, open http://localhost:8080.
 Check the voice connection at http://localhost:8000/api/live-selftest. It starts a real session, asks Gemini to say hello, and reports
 whether Gemini answered and how many milliseconds the first sound took. Add `?v=0` to `?v=4` to test one particular session setup, and set
 `GEMINI_LIVE_VARIANT` in `.env` to use only the one that works. If your Live model name differs, set `GEMINI_LIVE_MODEL`.
@@ -46,6 +46,15 @@ Captions: http://localhost:8000/api/captions-selftest checks that the live-capti
 Files: http://localhost:8000/api/file-selftest sends a tiny file through the same path and lists every model attempt.
 If the voice sometimes changes character after a reconnect, set `GEMINI_RESUME=0` in `.env` (memory then comes only from the transcript).
 In the app, Settings > Diagnostics shows the model, the session setup, the last reply time and any message from the server.
+
+### Deploy on Render (one service)
+The root `Dockerfile` builds the web app and the server into one container that serves the page, the API and the voice WebSocket from one address, so there is no second service to reach.
+1. Delete any old separate frontend and backend services. The free plan gives 750 hours a month shared by all free services; two always-on services use them up.
+2. Render > New > Web Service > connect the GitHub repo > Runtime **Docker** (Dockerfile path `./Dockerfile`, context `.`). Or use New > Blueprint, which reads `render.yaml`.
+3. Environment: `GEMINI_API_KEY` (required), optionally `GEMINI_LIVE_MODEL`, `GEMINI_MODEL`, `GEMINI_VOICE`.
+4. Advanced > Health Check Path: `/api/health`. Deploy.
+5. Check `https://<name>.onrender.com/api/health`, then `/api/live-selftest`, then open the main address.
+Free services sleep after 15 minutes without traffic and take about a minute to wake. Open the page two minutes before a demo, ping `/api/health` every 5 minutes with a free uptime monitor, or choose the Starter plan, which never sleeps.
 
 ### On a phone
 Microphone and camera need https. Run both servers, then `cloudflared tunnel --url http://localhost:5173` (or ngrok) and open the https link.
@@ -58,12 +67,14 @@ Typical causes of slow answers, and what Sahayak does about each:
 - **A long conversation to re-read** — the voice session folds old turns away early; the camera or screen sends one picture when you start talking, not a stream.
 - **Web search** — answered by a fast model first (`GEMINI_SEARCH_MODEL`), and the card shows how long it took.
 - **Short replies** — Sahayak is told to answer in one or two short sentences; a long answer feels like a slow one.
+- **Where the server is** — every spoken word travels browser, then your server, then Gemini, and back. A server on another continent adds a delay to every answer. For users in India create the Render service in the **Singapore** region (the region cannot be changed later; create a new service).
+- **Find out where the delay is** — Settings > Diagnostics > *Run speed test* measures the network to your server and the server-to-Gemini time, and says in plain words which one is slow. The server log also prints `turn: first sound N ms after Gemini decided the person had finished` for every turn.
 - **Measure it** — Settings > Diagnostics shows the server's own speech detection (how long it waited to decide you had finished) and "Since you stopped speaking": the delay you actually feel.
 
 ## Tests
 ```
-cd backend  && python -m unittest discover -s tests     # 46 tests: settings validation, session setup, search tool handling, WebSocket relay
-cd frontend && npm test                                  # 23 tests: settings, session memory, transcript, labels, colour contrast, noise gate, screen watcher
+cd backend  && python -m unittest discover -s tests     # 50 tests: settings validation, session setup, search tool handling, WebSocket relay
+cd frontend && npm test                                  # 24 tests: settings, session memory, transcript, labels, colour contrast, noise gate, screen watcher
 ```
 Also verified in headless Chrome with a fake microphone against a simulated server: auto-start, greeting first, voice/pace/language
 reach the server, memory survives a voice change and a page reload, search card, file and camera sharing, End clears memory,

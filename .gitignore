@@ -1,29 +1,5 @@
-
-# Environment variables and secrets
+node_modules
+dist
 .env
-.env.*
-!.env.example
-
-# Node dependencies
-node_modules/
-**/node_modules/
-
-# Python cache files
-__pycache__/
-**/__pycache__/
-*.py[cod]
-
-# Build files
-dist/
-**/dist/
-
-# Vite cache
-.vite/
-**/.vite/
-
-# Logs
-*.log
-
-# Virtual environments
-venv/
-.venv/
+__pycache__
+.env.example

@@ -1,5 +1,5 @@
 """Pure logic for the live voice proxy. Standard library only, so it can be unit-tested anywhere."""
-import base64, json
+import base64, json, time
 
 # Prebuilt Gemini voices offered in Settings. Anything else is rejected (the value ends up in the setup message).
 VOICES = {"Aoede", "Kore", "Leda", "Zephyr", "Sulafat", "Vindemiatrix", "Puck", "Charon", "Fenrir", "Orus"}
@@ -244,3 +244,38 @@ def caption_event(raw):
         if t:
             return {"text": t, "final": final}
     return None
+
+
+AUDIO_PREFIX = '{"realtimeInput":{"audio":{"data":"'
+
+
+def audio_fast(msg):
+    """Base64 audio from a browser message without parsing JSON (the page always writes it in this exact shape); falls back to a full parse."""
+    if msg.startswith(AUDIO_PREFIX):
+        end = msg.find('"', len(AUDIO_PREFIX))
+        if end > 0:
+            return msg[len(AUDIO_PREFIX):end]
+    return audio_of(msg)
+
+
+class TurnTimer:
+    """Measures on the server how long Gemini takes to start answering after it decided the person had stopped speaking.
+    Separates 'the model is slow' from 'the network between the person and the server is slow'."""
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.end_at = clock, None
+
+    def on_message(self, raw):
+        head = (raw[:300].decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else raw[:300])
+        if "voiceActivity" in head:
+            try:
+                v = json.loads(raw).get("voiceActivity") or {}
+            except (ValueError, AttributeError):
+                return None
+            if "END" in str(v.get("type", "")).upper():
+                self.end_at = self.clock()
+            return None
+        if self.end_at is not None and "inlineData" in head:
+            ms = int((self.clock() - self.end_at) * 1000)
+            self.end_at = None
+            return ms
+        return None
